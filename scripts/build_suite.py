@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the dev-pdca suite package: one skill folder that bundles all five skills.
+"""Build the dev-pdca suite package: one skill folder that bundles all six skills.
 
 Usage:
     python3 scripts/build_suite.py            # build dist/dev-pdca.zip and dist/
@@ -20,11 +20,13 @@ from __future__ import annotations
 
 import argparse
 import io
+import posixpath
 import re
 import shutil
 import sys
 import zipfile
 from pathlib import Path
+from urllib.parse import unquote, urlsplit
 
 REPO = Path(__file__).resolve().parent.parent
 SUITE_SRC = REPO / "suite" / "dev-pdca"
@@ -34,6 +36,7 @@ TEXT_SUFFIXES = {".md", ".py", ".yaml", ".yml", ".json", ".txt", ""}
 FIXED_TIME = (2020, 1, 1, 0, 0, 0)
 NAME = "dev-pdca"
 SKILLS = ["planner", "tasker", "bugfixer", "auditor", "evolver", "explainer"]
+COMMON_REFERENCES = ("operating-contract.md", "risk-surfaces.md")
 DESCRIPTION_LIMIT = 1024
 WORKBUDDY_TEXT_LIMITS = {"display_name_en": 60, "description_zh": 500, "description_en": 1000}
 MAX_EXAMPLES = 3  # per language, examples_zh / examples_en
@@ -136,6 +139,17 @@ def validate() -> str:
             errors.append(f"{skill}/SKILL.md: version must be MAJOR.MINOR.PATCH")
         if f"`{skill}`" not in body:
             errors.append(f"suite SKILL.md does not route to {skill}")
+    for name in COMMON_REFERENCES:
+        canonical = SUITE_SRC / "references" / name
+        if not canonical.is_file():
+            errors.append(f"missing canonical shared rule references/{name}")
+            continue
+        for skill in SKILLS:
+            copy = REPO / skill / "references" / name
+            if not copy.is_file():
+                errors.append(f"missing {skill}/references/{name}")
+            elif copy.read_bytes() != canonical.read_bytes():
+                errors.append(f"{skill}/references/{name} differs from canonical shared rule; run scripts/sync_shared.py")
     if errors:
         raise SystemExit("validation failed:\n  " + "\n  ".join(errors))
     print(f"ok: {NAME} {version}, description {len(desc)}/{DESCRIPTION_LIMIT} chars, {len(SKILLS)} sub-skills")
@@ -157,6 +171,9 @@ def package_files() -> list[tuple[str, Path]]:
     """(path inside the package, source file), sorted. At most one folder level."""
     entries = [("SKILL.md", SUITE_SRC / "SKILL.md"), ("LICENSE", REPO / "LICENSE")]
     REWRITES.clear()
+    for f in sorted((SUITE_SRC / "references").rglob("*")):
+        if f.is_file() and not any(excluded(p) for p in f.relative_to(SUITE_SRC).parts):
+            entries.append((f.relative_to(SUITE_SRC).as_posix(), f))
     for skill in SKILLS:
         root = REPO / skill
         seen: dict[str, Path] = {}
@@ -193,21 +210,95 @@ def read_normalized(src: Path) -> bytes:
 
 def content(rel: str, src: Path) -> bytes:
     data = read_normalized(src)
+    if rel == "SKILL.md":
+        text = data.decode("utf-8")
+        for name in SKILLS:
+            text = text.replace(f"../../{name}/SKILL.md", f"{name}/{name}.md")
+        data = text.encode("utf-8")
     skill = rel.split("/", 1)[0] if "/" in rel else None
     if skill in REWRITES and src.suffix in TEXT_SUFFIXES:
         text = data.decode("utf-8")
         if rel == f"{skill}/{skill}.md":
             # drop the sub-skill frontmatter so nothing in the package looks like a second skill
             text = re.sub(r"\A---\n.*?\n---\n+", "", text, count=1, flags=re.S)
-        for old, new in REWRITES[skill]:
-            text = text.replace(old, new)
+        if src.suffix == ".md":
+            # Resolve from the source document before flattening. In particular,
+            # references/foo.md may link back to ../SKILL.md or to a sibling.
+            source_rel = src.relative_to(REPO / skill).as_posix()
+            mapping = dict(REWRITES[skill])
+            for ref in sorted(local_references(text), key=len, reverse=True):
+                parsed = urlsplit(ref)
+                if parsed.scheme or parsed.netloc or not parsed.path:
+                    continue
+                target = posixpath.normpath(posixpath.join(
+                    posixpath.dirname(source_rel), unquote(parsed.path)))
+                if target in mapping:
+                    rewritten = mapping[target]
+                    if parsed.query:
+                        rewritten += "?" + parsed.query
+                    if parsed.fragment:
+                        rewritten += "#" + parsed.fragment
+                    text = text.replace(ref, rewritten)
+        else:
+            for old, new in REWRITES[skill]:
+                text = text.replace(old, new)
         data = text.encode("utf-8")
     return data
+
+
+def local_references(text: str) -> set[str]:
+    """Markdown inline/definition destinations and legacy backtick resource paths.
+
+    Fenced examples are not runtime dependencies.
+    """
+    text = re.sub(r"(?ms)^ *(`{3,}|~{3,})[^\n]*\n.*?^ *\1 *$", "", text)
+    destination = r'(?:<([^>]+)>|([^\s)]+))(?:\s+[\"\'][^\n]*?[\"\'])?'
+    refs = set()
+    for pattern in (r'\]\(\s*' + destination + r'\s*\)',
+                    r'(?m)^ {0,3}\[[^]\n]+\]:\s*' + destination):
+        for match in re.finditer(pattern, text):
+            refs.add(match.group(1) or match.group(2))
+    refs.update(re.findall(r"`((?:references|scripts|templates)/[\w./-]+)`", text))
+    return refs
+
+
+def reference_errors(files: dict[str, bytes]) -> list[str]:
+    """Resolve runtime Markdown links against the shipped file set, never the host.
+
+    Call once per skill for plugins, so a sibling skill cannot satisfy an escaped
+    link even if the file exists in the repository or the outer plugin archive.
+    """
+    errors = []
+    for rel, data in sorted(files.items()):
+        if not rel.endswith(".md"):
+            continue
+        for ref in sorted(local_references(data.decode("utf-8"))):
+            parsed = urlsplit(ref)
+            if parsed.scheme or parsed.netloc or not parsed.path:
+                continue
+            path = unquote(parsed.path).replace("\\", "/")
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(rel), path))
+            if path.startswith("/") or target == ".." or target.startswith("../"):
+                errors.append(f"{rel} reference escapes package: {ref}")
+            elif target not in files:
+                errors.append(f"{rel} references missing file {ref}")
+    return errors
 
 
 def validate_package(entries: list[tuple[str, Path]]) -> None:
     """The package must read as exactly one skill: one SKILL.md, at the root, and no other skill frontmatter."""
     errors = []
+    files = {rel: content(rel, src) for rel, src in entries}
+    if len(files) != len(entries):
+        errors.append("package has duplicate paths")
+    for rel in files:
+        if rel.startswith("/") or ".." in rel.split("/") or "\\" in rel or rel.count("/") > 1:
+            errors.append(f"invalid package path: {rel}")
+    for name in COMMON_REFERENCES:
+        for rel in [f"references/{name}"] + [f"{skill}/{name}" for skill in SKILLS]:
+            if rel not in files:
+                errors.append(f"package missing shared rule {rel}")
+    errors += reference_errors(files)
     skill_files = [rel for rel, _ in entries if rel.rsplit("/", 1)[-1].lower() == "skill.md"]
     if skill_files != ["SKILL.md"]:
         errors.append(f"package must hold exactly one SKILL.md at its root, found {skill_files}")
@@ -239,7 +330,7 @@ def check_builds(entries: list[tuple[str, Path]]) -> None:
     data = make_zip(entries, f"{NAME}/")
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         names = zf.namelist()
-        if zf.testzip() is not None or len(names) != len(entries):
+        if zf.testzip() is not None or names != [f"{NAME}/{rel}" for rel, _ in entries]:
             raise SystemExit("dev-pdca package did not build cleanly")
     print(f"ok: dev-pdca package builds ({len(data) // 1024} KB, {len(names)} files)")
 

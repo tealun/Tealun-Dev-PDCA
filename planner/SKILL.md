@@ -1,101 +1,38 @@
 ---
 name: planner
-description: "Use when a user wants an AI agent to guide early-stage project planning before coding: clarify product requirements, choose architecture and technical stack, establish development instructions, documentation structure, audit rules, database schema rules, migration/data-migration conventions, readiness gates, and planning artifacts. Trigger for requests such as 项目前期规划, 需求梳理, 技术方案, 开发指引, 文档规范, 数据库规范, 迁移规范, 审计规范, implementation readiness, M0/M1 planning, or building a docs/database planning system without implementing business code."
-argument-hint: "Describe the project idea, current context, constraints, target users, expected planning artifacts, and what is already decided."
+description: Plan software requirements, architecture, integration decisions and implementation slices. Use for project planning, technical choices, migrations and substantial feature design. 需求梳理、技术方案、架构与实施规划。Read the shared operating contract; scale planning to risk and continue implementation when already requested.
+argument-hint: Describe the project idea, current context, constraints, target users, expected planning artifacts, and what is already decided.
 user-invocable: true
 disable-model-invocation: false
-version: 2.3.0
+version: 3.0.0
 ---
 
 # Planner
 
-Turn early project conversations into a coherent, evidence-backed planning system that another agent can implement without rediscovering the same decisions. Plan before writing business code.
+沿用 [共同规范](references/operating-contract.md)。把目标转成可以实施和验收的方案，不为规划本身增加阶段。
 
-Inspect available repository evidence first. Ask only questions whose answers materially change architecture, data ownership, compliance, milestones, or the requested artifacts. Use safe, explicit assumptions for everything else.
+## 调查与决策
 
-## Conditional References
+1. 读取相关项目说明、代码、约束、已有计划和变更记录。已有经验记录仅查与本次相关的条目，不强制创建三套台账。
+2. 确认用户、问题、主要流程、产品边界、已有能力与需保护的行为。保留用户已经明确的正式交付目标，不擅自缩成演示或原型。
+3. 区分已确认决定、合理假设和待验证外部事实。只追问会改变重大方向、数据所有权或授权边界的问题。
+4. 对确有取舍的方案说明收益、代价、迁移成本和建议。不要为显得全面而列出没有现实用途的技术选项。
+5. 把模糊目标变成可观察标准：谁可以做什么，操作后保存在哪里，失败时怎样，哪些行为保持不变。
 
-Load only what the request needs:
+代码只能证明当前实现，不能单独证明设计正确。平台行为影响身份、支付、数据或架构时，使用实际接口、官方材料或环境证据核实；缺少证据就限定该路径，不让无关工作全部等待。
 
-- Read [references/conversation-to-artifacts.md](references/conversation-to-artifacts.md) for a full discovery conversation, question map, confirmation gate, planning ledgers, artifact set, or task-gate template.
-- Read [references/docs-system.md](references/docs-system.md) when creating, reorganizing, numbering, or governing project documentation.
-- Read [references/database-and-migrations.md](references/database-and-migrations.md) for schema, migrations, RLS, grants, seed data, backfills, repairs, or production database planning.
-- Read [references/audit-and-readiness.md](references/audit-and-readiness.md) for readiness reviews, audit reports, severity rules, or go/no-go decisions.
+## 规划深度
 
-Do not load every reference for a small planning question.
+- 普通改动：确定影响范围与检查方法，直接接入 tasker；不额外建立规划文件。
+- 多层功能：记录验收、契约、数据变化、关键依赖及实施顺序，沿用现有项目文档。
+- 新项目或重大迁移：明确长期技术选择、部署方式、数据所有权、安全边界、迁移和回退路线；先验证决定成败的未知点。
 
-## Planning Contract
+需要分阶段时，按可交付能力切片；可使用事实验证、贯通主流程、完整产品、后续优化等里程碑，不要求所有项目套用同一编号。
 
-For substantial planning work, establish these three fields before creating large artifacts:
+只有当前请求要求文档、或文档属于已授权交付的一部分时才写入；对外提交方案前检查内部一致性。保留一个领域一个权威来源，不强制新建固定目录树。
 
-- `done_definition` — what this planning phase must produce.
-- `validation_method` — how consistency and readiness will be checked.
-- `fail_condition` — which unknown or contradiction stops the next phase.
+数据库和上线规划使用 [专项检查](references/risk-surfaces.md) 中相应小节。
 
-Use one short reverse-confirmation sentence when the work would create the first full planning system or decide database, auth, compliance, production, or external-platform architecture. Small read-only advice does not need a confirmation pause.
+## 移交
 
-## Interaction Loop
-
-1. **Inspect and summarize.** Identify whether the work is greenfield, migration, rewrite, or expansion. Read relevant README/agent instructions, docs, package/runtime files, database assets, deployment files, and recent audits. If the project keeps an evolution ledger (the established one, or `docs/98_evolution/evolution-ledger.md`), read it before deciding anything: take every row whose `Next Planning Input` touches the area being planned, and carry each into `Decisions` or `To Verify`, or state in one line why it does not apply. Rows at `Corrected` or `Guarded` are still open: when one touches the plan, its missing guard verification becomes a `To Verify` item with an owner. A ledger that exists but was not read means the inspection step is incomplete.
-2. **Present an understanding card.** Summarize target users, problem, first-stage goal, main workflow, constraints, risks, and architecture-affecting unknowns. Ask for correction only where an error would change the plan.
-3. **Maintain three ledgers.** Keep `Decisions`, `Assumptions`, and `To Verify`. Give each `To Verify` item an evidence format and an M0/M1 owner; never leave it as loose chat or a hidden core-doc TODO.
-4. **Ask only blockers.** Prefer one to three questions per turn and state what each answer unlocks. If a reasonable default is safe, record it and continue.
-5. **Translate wishes into tests.** Convert vague terms such as “simple,” “secure,” or “run first” into roles, allowed and forbidden actions, isolation rules, evidence, and an observable success path.
-
-The newest user correction replaces the affected assumption or decision. Update downstream artifacts rather than preserving a rejected branch for completeness.
-
-## Planning Workflow
-
-### 1. Bound the product and system
-
-Capture users, roles, journeys, non-goals, platform, business model, integrations, data ownership, security/compliance exposure, operations, budget/time constraints, and acceptance criteria. Mark external behavior as `To Verify` unless supported by repository evidence or an authoritative source.
-
-### 2. Define sources of truth
-
-Create or adapt a docs index and assign one authoritative location per domain: product, architecture, feature behavior, routes/API, database, environment/setup, milestone status, and audit status. Prefer cross-links over copied facts. Follow the repository's established structure; use the numbered docs convention in the docs reference only when creating a new system.
-
-### 3. Record architecture and engineering boundaries
-
-Document the selected stack and versions, module ownership, runtime/deployment model, environments, package manager, integration contracts, verification commands, and local/production differences. State future-agent rules: read authoritative docs first, preserve scope, synchronize affected docs, and verify edits. Write each rule without escape hatches: anchor prohibitions on the behavior, not on a motive; leave out pre-planted excuses and exemptions the agent can claim for itself (the same rule-text check as `$tasker`'s Delivery Gate).
-
-Make constraints explicit for high-risk surfaces such as authentication, payments, webhooks, uploads, AI output validation, tenant isolation, rate limits, secrets, logging, backup, and rollback.
-
-### 4. Plan data evolution when applicable
-
-Define the fresh-environment baseline, forward migration path, access roles/RLS, seed and backfill categories, production execution order, and safe verification. Keep destructive checks separate and unmistakable. Use the database reference for the detailed checklist and command expectations.
-
-### 5. Slice scope into evidence gates
-
-- **M0** — prove platform facts, external API behavior, feasibility, and critical unknowns.
-- **M1** — deliver one walking skeleton through the primary workflow.
-- **M2** — complete product behavior and operational readiness.
-- **M3** — growth, automation, advanced administration, optimization, and scale.
-
-Each gate states owner/status, required evidence, observable done criteria, fail criteria, fallback or decision needed, and docs to update when facts differ.
-
-### 6. Audit before implementation
-
-Check consistency, architecture fit, schema viability, isolation/security, external facts, API/page contracts, operations, verification, compliance, and documentation governance. Findings need concrete file/section evidence, severity, status, impact, and fix guidance. A P0 blocks only the phase or slice it actually affects.
-
-### 7. Hand off the planning state
-
-End with:
-
-- artifacts created or updated and the role of each;
-- evolution-ledger rows consumed (IDs) and where each landed, or `none relevant`;
-- remaining questions and the gate that owns each;
-- decisions and assumptions that materially shape implementation;
-- the exact next artifact or executable phase;
-- one readiness verdict: `Ready for M0`, `Ready for M1 walking skeleton`, `Ready for implementation`, or `Blocked`.
-
-## Operating Boundary
-
-Do create or update planning docs, schema drafts, migration plans, audit gates, and future development instructions when requested.
-
-Do not implement production business code unless the user explicitly moves out of planning. Do not invent external-platform facts, create broad scaffolding for appearance, overwrite an established repository convention without reason, or treat generated docs as authoritative when code or existing source-of-truth files contradict them.
-
-For a small request, return the next useful checklist or artifact directly. For a full planning cycle, provide the understanding card, ledgers, blockers, proposed artifact map, M0/M1 gates, and readiness verdict.
-
----
-
-Part of Tealun Dev PDCA by Tealun · https://github.com/tealun/tealun-dev-pdca · MIT
+给执行者留下足够的信息：选定方案、验收条件、受保护行为、依赖事实及尚未解决的关键取舍。用户只要求规划就交付方案；已要求实施则继续执行，不额外请求阶段切换许可。

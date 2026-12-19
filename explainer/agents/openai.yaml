@@ -1,7 +1,4 @@
 interface:
   display_name: "Explainer"
-  short_description: "Explain an AI-written codebase in plain language, with file paths."
-  default_prompt: "Use $explainer to give me a plain-language project tour with diagrams and file paths, saved under docs/explainer/, without modifying any code."
-
-policy:
-  allow_implicit_invocation: true
+  short_description: "Explain real code and change impact without extra files"
+  default_prompt: "Use $explainer to explain this code flow in plain language with relevant file evidence."

@@ -1,7 +1,4 @@
 interface:
   display_name: "Planner"
-  short_description: "Plan project docs, schema, migrations, and audits."
-  default_prompt: "Use $planner to turn my early project idea into a complete pre-development planning system."
-
-policy:
-  allow_implicit_invocation: true
+  short_description: "Plan requirements and architecture at the needed depth"
+  default_prompt: "Use $planner to plan this software change with acceptance criteria and material decisions."

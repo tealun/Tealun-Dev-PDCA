@@ -1,19 +1,21 @@
 # Tealun Dev PDCA 仓库的 Agent 指令
 
-本仓库开发的就是 Tealun Dev PDCA，自己的工作也要用这些技能。技能源码在仓库根目录的 `planner/`、`tasker/`、`bugfixer/`、`auditor/`、`evolver/`、`explainer/`；`suite/dev-pdca/` 是套件包入口。
+源码位于根目录的 planner、tasker、bugfixer、auditor、evolver、explainer；单技能套件入口在 `suite/dev-pdca/`。
 
-## 配套技能：要调用，不要只“照着精神做”
+## 工作方式
 
-触发条件满足时，通过技能工具调用对应技能；技能工具里看不到时，直接读取本仓库对应目录的 `SKILL.md` 并按步骤执行。只按“大意”去做不算调用。每个会话的第一条回复，先说明这六个技能里哪些可用；缺哪个就直说。
+先读取 `suite/dev-pdca/references/operating-contract.md`，再读取当前任务需要的方法。按目标、已有授权和实际风险选择深度；小改动不先写一套规划文件，不要求每次展示六个阶段或声明技能可用性。
 
-- **planner：任何规划意图，不论大小。** 新技能、技能结构调整、发布方式、文档体系或流程。在改文件之前调用，先把决定写进对应文档。
-- **tasker：任何对文件或状态的改动，包括看起来很小的修补。** 动手前写清完成定义和一个可执行的检查；收尾时给出证据（命令输出、读回结果），不要只给描述。只读的问答不需要。
-- **bugfixer：用户说有问题或“还是不对”、某个检查失败、CI 失败、外部平台（如 WorkBuddy）上传或审核被拒时。** 先复现或直接观察，证明原因，只修这个原因，再验证最初的症状已经消失。
-- **auditor：推送影响安装脚本、发布包或共享规则的改动之前，发布之前，以及任何审计请求。**
-- **evolver：用户报告的问题修好并验证之后、同一周期内第二次被纠正之后、以及每个工作周期结束时。** 把经验和对应的防线记到 `docs/98_evolution/evolution-ledger.md`。每个周期结束时，同时在 `docs/98_evolution/compliance-log.md` 按其中 5 道 Gate 各记一行，写明是否遵守和证据。
-- **explainer：用户想看懂某块代码、某个功能流程、某次改动或改动影响时。** 只读，产出写进目标项目的 `docs/explainer/`。
+保留用户工作、真实证据、只读边界与业务不变量。已有实施授权覆盖必要的普通步骤，不重复确认；提交、推送、生产与外部操作仍核对具体授权。只读审计发现问题不自动修复，解释默认在对话中完成。
+
+任务验收、防线验证和经验沉淀分别判断；仅在重要教训有证据且保存已获授权时记录。历史 evolution-ledger 和 compliance-log 保留为历史材料，不强制每个周期追加，也不把历史 Gate 重新作为当前执行门槛。
+
+共享规则唯一来源为 `suite/dev-pdca/references/`。改动后运行 `python3 scripts/sync_shared.py` 生成六个独立技能的同名引用；不得直接维护不同的副本。验证 `python3 scripts/sync_shared.py --check`、套件/插件检查和脚本测试，防止路径漏打包或规则分叉。
+
+只读样本项目不得写入；临时输出放会话 scratchpad。规则不确定时给具体证据和缺口，不按固定状态次数停止仍能有效推进的工作。
 
 ## 本仓库的硬规则
+
 
 - **发布到外部平台之前，先查清它的全部规则。** 字段、长度、数量、目录结构等要求逐条登记到对照表（WorkBuddy 见 `docs/workbuddy-rules.md`），每条要么写进 `scripts/build_suite.py` 的本地校验，要么写明不校验的原因；本地通过后再上传。不要用平台的报错来逐条试规则，也不要只挑带数字的规则做校验。
 - **改了任何技能目录或 `suite/dev-pdca/SKILL.md`，** 运行 `python3 scripts/build_suite.py --check`，确认套件包能通过校验并正常打出。`dev-pdca.zip` 不提交进仓库：仓库根目录就是插件文件夹，里面放 zip 会让插件目录转人工审核。这个包由 `release.yml` 构建并附到 Release 上。

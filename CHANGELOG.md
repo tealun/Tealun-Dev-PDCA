@@ -2,6 +2,20 @@
 
 本文件记录 Tealun Skills 项目层面的重要变化。单个技能的历史说明可能位于各自目录内。
 
+## tealun-dev-pdca 2.0.0（2026-12-20）
+
+重大行为重构：保留六种方法和工程证据要求，改为按目标、已有授权与实际风险选择执行深度。
+
+- 共享工作规范统一授权、目标保护、风险分级、验收与交付；普通实施不再反复确认。
+- 移除固定状态切换上限、固定收尾、每次纠正自动建账和默认讲解文档。
+- 分开判断任务完成、防线验证与经验沉淀；只读审计和解释保持只读。
+- 保留权限与租户隔离、支付、迁移、上传、生成文件新鲜度、原生运行和上线证据要求。
+- 单技能与套件共享规则由同一 canonical 来源确定性生成；打包校验覆盖实际可达的相对引用。
+- 更新项目指令模板与中英文说明，撤下已被替代的运行说明；历史审计及发布记录保留。
+- 本次仅更新主分支源码；公开 Release 和 plugin 分支仍遵守既有 tag 发布流程。
+
+技能版本：`planner` 3.0.0、`tasker` 2.0.0、`bugfixer` 2.0.0、`auditor` 5.0.0、`evolver` 2.0.0、`explainer` 2.0.0；套件 `dev-pdca` 2.0.0。
+
 ## Unreleased
 
 - 收紧 `plugin` 分支的写入（规划见 `docs/88_planning/release-gate-20261105.md`）。原来 `plugin-branch.yml` 与 `release.yml` 由同一次 tag 推送触发、并行运行，Release 失败的 tag 照样会写进 `plugin` 分支；手动触发时还能把未发布的 main 写进去。现在 `plugin-branch.yml` 改为可复用工作流，由 `release.yml` 的 `plugin-branch` 作业在 `needs: release` 之后调用；手动触发必须指定一个已有 GitHub Release 的 tag，并重跑 `build_plugin.py --check --tag`。`publish_plugin_branch.sh` 改用 `commit-tree` 生成提交，不再在本地留下 `publish-<分支>` 分支（原来远端分支被删后，从同一个 clone 再发布会报错）。`docs/workbuddy-rules.md` 按第三方 schema 补登 9 条规则、修订 1 条（排除项）；`build_suite.py` 新增四项检查：`name` 不能用 `workbuddy-` 前缀，`category` 必须是已知取值，排除 `.git` 和 `node_modules`，包内文本不能含 CR。
@@ -62,7 +76,7 @@
 
 ## 现有技能
 
-- 插件 `dev-pdca` 1.0.1（Tealun Dev PDCA；六个技能的组合版本，见 `.claude-plugin/plugin.json`）
+- 插件 `dev-pdca` 2.0.0（六个技能的组合版本，见 `.claude-plugin/plugin.json`）
 - `planner` 2.3.0
 - `tasker` 1.12.0
 - `auditor` 4.1.0

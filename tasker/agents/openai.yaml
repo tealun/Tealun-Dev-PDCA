@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tasker"
+  short_description: "Complete authorized changes with relevant evidence"
+  default_prompt: "Use $tasker to implement this change and verify its observable acceptance conditions."

@@ -1,163 +1,46 @@
 ---
 name: auditor
-description: >
-  Universal project audit skill for evidence-backed code review, security analysis, architecture
-  health, maintainability, testing, deployment readiness, and documentation consistency across
-  common tech stacks. Use for audit/review/check-for-bugs requests, verification of prior audit
-  fixes, or documentation status reviews. Auditing is read-only by default; modifying product code
-  requires an explicit fix request.
-argument-hint: "Describe the project or path to audit, concerns to prioritize, and desired depth or report format."
+description: Evidence-backed, read-only code and project review for correctness, security, isolation, data, maintainability and release risks. 审计、代码评审、权限与数据隔离检查、复核修复。Distinguish scope from depth, verify findings and report coverage limits; do not repair or write reports without authority.
+argument-hint: Describe the project or path to audit, concerns to prioritize, and desired depth or report format.
 user-invocable: true
 disable-model-invocation: false
-version: 4.1.0
+version: 5.0.0
 ---
 
 # Auditor
 
-Audit a real project baseline, trace consequential behavior across boundaries, and report only findings supported by reproducible evidence or a concrete static proof.
+沿用 [共同规范](references/operating-contract.md)。审查真实基线，只报告有上下文和证据支持的问题。
 
-The audit phase is read-only by default. Record the baseline and inspect the existing worktree without pulling, installing, cleaning, switching branches, or changing project files. Enter fix mode only when the user explicitly asks to apply fixes. A request to verify previous fixes authorizes audit-status updates only when the user also asks to update the audit documents.
+## 只读与范围
 
-## Conditional References
+审计本身不授权修复、安装依赖、更新项目文档、切分支、提交、推送或操作生产。允许范围内的只读检查；会产生缓存、数据库或文件变化的检查使用隔离环境，无法隔离时说明未执行。用户另有明确授权时按该边界行动。
 
-Load only what the audit needs:
+记录项目、分支与提交、工作区状态和覆盖范围。以最近相关审计或发布记录确定变更窗口；没有可靠基线时说明。普通审查追踪受影响面；明确要求全项目审计时覆盖整个相关项目。要求全面或深度审查某个指定对象时，在指定范围内提高核实深度，并沿必要依赖扩展，不自动审计整个项目。
 
-- Read [references/audit-method.md](references/audit-method.md) for depth selection, the 12-dimension model, project-shape applicability, specialist lenses, and critical-path tracing.
-- Read [references/evidence-and-reporting.md](references/evidence-and-reporting.md) before accepting findings or producing a durable audit report.
-- Read [references/specialized-audits.md](references/specialized-audits.md) for AI/prompt security, maintainability, or documentation-governance audits.
-- Read [references/deep-audit-checklist.md](references/deep-audit-checklist.md) only when executable search/test command patterns are useful for the detected stack.
+## 深度与覆盖
 
-## Audit Contract
+- 快速：检查目标问题、相邻调用及直接正确性与风险。
+- 标准：检查受影响组件和适用风险面，贯通最高风险路径。
+- 深度：在已确定范围内检查适用风险面、每条已识别高风险路径、依赖和运行恢复；工具或访问不足时报告部分覆盖。
 
-Before scanning, define internally:
+把以下十二项作为检查视角，按项目实际适用性使用：架构、平台集成、安全、代码效率、运行流畅性、信息隔离、数据准确性、参数传递、用户体验、编码规范、测试、部署运维。
 
-- `scope` — repository/path, included uncommitted changes, requested focus, and the change window selected for review;
-- `baseline` — branch, HEAD when Git exists, worktree state, prior audit anchor when available, and time of observation;
-- `depth` — quick, standard, or deep, with the reason;
-- `delegation` — whether subagents are needed, which risk surface each one owns, and why local inspection is insufficient;
-- `deliverable` — conversational findings or a repository report explicitly requested by the user;
-- `limits` — unavailable runtimes, credentials, services, test data, or permissions.
+全面审计应交代每项适用视角的结论或缺口；无关项不制造发现。局部审查不强制填满十二列表。性能问题用实际数据或清晰复杂度证据支持，不凭风格偏好定缺陷。
 
-Do not pause for ordinary scoping questions. Infer project shape from evidence and state material assumptions. Ask only when the target is ambiguous enough that auditing the wrong project is likely.
+## 核实发现
 
-Honor `.audit-config.yml` when present, except where it conflicts with the user's request or higher-level safety constraints. Treat time/depth settings as caps, not permission to mutate the repository or contact external systems.
+1. 读取实现、调用方、身份、配置、数据和测试，确认问题可达及已有防护。
+2. 对关键路径追踪入口、校验、授权、业务、持久化、异步或外部工作、用户结果与恢复；仅在证据表明有另一类风险时继续扩展。
+3. 将扫描命中、依赖通告、子代理意见和缺少测试视为线索。复现或给出具体静态证明后，才接受为缺陷。
+4. 写明位置、触发条件、实际影响及最小修复建议。不能证明的事项列为验证缺口，不伪装成漏洞。
+5. 按实际影响、可达性和利用或失败条件校准优先级。结构建议与发布阻塞分开，P0/P1/P2 等命名沿用项目定义并说明关键含义。
 
-## Workflow
+身份、支付、AI 输入与输出、迁移、上传和运行环境使用 [专项检查](references/risk-surfaces.md) 的相应小节。
 
-### 1. Stabilize the baseline
+独立审查可以采用不同视角；不强制不同模型或特定代理数量。委派仅在适用授权和环境支持下进行，主执行者复核关键证据；不能以子代理结论代替本地基线验证。
 
-Inspect repository status, branch, HEAD, recent changes, project instructions, and existing audit reports. Preserve unrelated dirty-worktree changes. State whether uncommitted work is included. Remote synchronization happens only when explicitly requested.
+## 汇报与后续
 
-Default audit scope is change-driven. Locate the most recent relevant audit record, audit-status document, release checkpoint, or explicit user-provided anchor. When an anchor exists, inspect the commits, diffs, file moves, dependency/config changes, migrations, generated artifacts, and uncommitted work since that anchor before choosing depth. When no reliable anchor exists, fall back to a project-shape baseline audit and state that the range was not bounded by a prior audit.
+优先给结论和按严重性排列的发现，再列关键证据、覆盖与缺口。无已确认问题时直接说明，不凑数量。已有修复只复核相关发现和相邻影响，不默认重跑全项目审计。
 
-Use the changed code to decide how far to expand:
-
-- Expand from changed files to callers, consumers, shared contracts, tests, configuration, migrations, and runtime entry points that can be affected.
-- Escalate depth when the diff touches auth, permissions, tenant boundaries, payments, sensitive data, uploads, webhooks, AI generation/persistence, deployment, database schema, dependency trust, or broad shared abstractions.
-- Keep narrow changes narrow when the diff is isolated, low-risk, and has clear tests or static proof.
-- If the user explicitly asks for deep, comprehensive, full, or multidimensional audit, do a whole-project audit instead of limiting scope to the post-anchor diff.
-
-### 2. Fingerprint the project
-
-Identify languages, frameworks, dependency managers, database/ORM, auth, external integrations, UI surfaces, deployment model, CI, and high-value data. Confirm risk signals in surrounding production code; keywords alone do not count.
-
-Select depth from actual consequences:
-
-- **Quick** — narrow or low-risk change/request; inspect the changed surface plus adjacent correctness, security, maintainability, and test-health signals.
-- **Standard** — multiple runtime layers, user-facing APIs/UI, persistence, meaningful integration risk, or a change range that crosses ownership boundaries; cover all applicable dimensions for affected surfaces and trace at least the highest-risk path.
-- **Deep** — auth/payment/tenant boundaries, sensitive data, uploads/webhooks, production infrastructure, complex state machines, high-risk dependency/config/schema changes, a large or ambiguous post-anchor change range, or an explicit deep audit; trace every identified high-risk path and include supply-chain, tests, and operations.
-
-If time or access ends first, stop cleanly and report partial coverage rather than manufacturing completeness.
-
-### Delegation and subagents
-
-Subagents are a coverage tool, not a default audit ritual. Do not set a hard subagent budget that could suppress necessary review. Instead, decide delegation from the selected scope and risk:
-
-- Use no subagents when the change range is narrow enough for the main auditor to inspect and verify directly.
-- Use one or more specialist subagents when independent risk surfaces need parallel evidence gathering, such as security/auth, data integrity, deployment/ops, frontend UX, AI/prompt safety, or dependency supply chain.
-- Use broader specialist coverage for explicit deep, comprehensive, full, or multidimensional audits.
-- Avoid generic subagents unless their input/output can be tightly scoped. Prefer a named risk lens with concrete files, paths, questions, and expected evidence.
-- Each subagent request must state the change window, target paths, risk lens, exclusions, and the evidence format needed. Delegated findings are leads until the main auditor independently checks the relevant baseline context and proof.
-- If conserving tokens conflicts with audit quality, preserve audit quality and report the reason. Token savings come from better scoping and cheaper/simple specialist models, not from skipping necessary risk surfaces.
-
-### 3. Build the coverage map
-
-Use the 12 dimensions as the stable communication model:
-
-1. Architecture
-2. Platform integration
-3. Security
-4. Code efficiency
-5. Runtime smoothness
-6. Information isolation
-7. Data accuracy
-8. Parameter passing
-9. User experience
-10. Coding standards
-11. Testing
-12. Deploy and operations
-
-Mark a conditional surface `N/A — reason` when absent. Never create a finding merely to fill a dimension. Quick audits may sample dimensions; standard/deep audits must state a result or gap for every applicable one.
-
-### 4. Trace critical paths
-
-For standard/deep audits, select paths whose failure would most harm users or protected properties: authentication/recovery, payment/refund/entitlement, role or tenant changes, upload/processing, webhooks, import/export, or AI input → generation → persistence → reuse.
-
-Trace the applicable chain:
-
-```text
-entry → validation → identity/authz → business rules → data write
-      → external/async work → user-visible result → logging/recovery
-```
-
-Record goal, code locations, confirmed controls, findings, verification gaps, applicable dimensions, and health: `Healthy | At risk | Broken | Not verified`. Critical paths connect dimensions; they are not a thirteenth dimension.
-
-### 5. Generate and verify candidates
-
-Use repository search, static tools already available, targeted tests, build/type checks, safe local requests, and configuration inspection. Start narrow, then expand according to blast radius. Do not install tools or run destructive/database/production checks without appropriate authorization.
-
-Every candidate must pass:
-
-```text
-Candidate → Context inspected → Reproduced or statically proven
-          → Severity calibrated → Accepted or rejected
-```
-
-Only accepted findings enter the findings table. Missing tests prove a verification gap, not the underlying bug. Scanner output, dependency advisories, keyword hits, and delegated analysis are leads until independently checked against the baseline.
-
-### 6. Report the audit
-
-Lead with the verdict and counts, then provide:
-
-- scope, baseline, depth, and evidence limits;
-- system goal and critical-path health;
-- confirmed strengths worth preserving;
-- P0/P1/P2 findings with type, confidence, status, impact, evidence, and smallest safe remediation;
-- verification gaps and rejected high-signal candidates when useful;
-- 12-dimension coverage for standard/deep audits;
-- exact checks run and observed results.
-
-Write into `docs/99_audits/` only when the user requested a durable report or the active task explicitly includes documentation updates. Follow the repository's existing naming and status conventions; otherwise use the compact template in the reporting reference. Do not commit or push unless explicitly requested.
-
-## Verification Audit
-
-When verifying fixes from a prior audit:
-
-1. compare the recorded baseline with the current baseline;
-2. inspect the actual diff for each prior finding;
-3. re-run its reproduction or proof and relevant regression checks;
-4. inspect adjacent code for the same defect class;
-5. report fixed, still open, regressed, deferred, or not verified;
-6. update original audit statuses only when document edits are in scope.
-
-Do not redo the entire audit unless requested or the fixes materially changed the risk surface.
-
-## Fix Boundary
-
-An explicit “fix/apply the recommendations/修复” request enters fix mode. Apply the smallest causal changes, verify them, and preserve unrelated work. Architecture decisions, schema/data changes, production actions, or domain-dependent behavior may still require a user decision when the existing evidence does not determine a safe answer.
-
-Fixing an issue does not authorize committing, pushing, deploying, migrating production data, or rewriting unrelated modules.
-
----
-
-Part of Tealun Dev PDCA by Tealun · https://github.com/tealun/tealun-dev-pdca · MIT
+用户只要求审计时在此交付；不要自动修复。用户已经授权修复时，用 tasker/bugfixer 完成对应工作并复验。只有用户要求报告文件或已授权文档交付时才保存审计报告。

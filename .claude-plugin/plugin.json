@@ -1,8 +1,8 @@
 {
   "name": "dev-pdca",
   "displayName": "Tealun Dev PDCA",
-  "version": "1.0.1",
-  "description": "Five skills forming a PDCA loop: planner (plan before code), tasker (checkable changes with evidence), bugfixer (reproduce, prove the cause, fix, guard), auditor (evidence-backed audits), evolver (turn verified lessons into guards and ledger records); plus explainer (read-only, plain-language explanations of the codebase with file paths).",
+  "version": "2.0.0",
+  "description": "Six evidence-led methods for risk-adaptive AI software work: planning, implementation, debugging, read-only auditing, worthwhile learning and plain-language code explanation. Shared authority and acceptance rules keep routine work autonomous and high-risk actions bounded.",
   "author": {
     "name": "Tealun",
     "url": "https://github.com/tealun"

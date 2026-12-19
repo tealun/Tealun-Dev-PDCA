@@ -1,81 +1,30 @@
 ---
 name: explainer
-description: "Read-only codebase explainer for people who build products with AI but cannot read code. Translates an AI-written codebase into plain-language, path-cited explanations saved under docs/explainer/ and updated incrementally. Four modes: project tour (what the parts are and what each does), feature trace (what happens in the code after the user clicks X), change impact (what touching X would affect and how hard it is), and change explanation (what the AI's latest commit or edit actually changed, why, and possible side effects). Use before tasker or bugfixer change an area the user does not understand, and to refresh the project map after a feature is finished or an audit closes. Never edits code. 代码讲解、看懂项目、项目地图、全局导览、这个按钮点了之后发生什么、功能追踪、改这里会影响哪里、改动影响、AI 刚才改了什么、读懂提交、给不懂代码的人解释。"
-argument-hint: "Name a mode and target, e.g. 全局导览 / 追踪 点击“保存”之后 / 改动影响 登录页 / 读懂变更 HEAD~1..HEAD"
+description: Explain real code structure, feature flows, change impact and commits in plain language with evidence. 看懂项目、功能追踪、改动影响、读懂提交。Default to a conversational read-only explanation; save documents only when requested or included in the authorized deliverable.
+argument-hint: Name a mode and target, e.g. 全局导览 / 追踪 点击“保存”之后 / 改动影响 登录页 / 读懂变更 HEAD~1..HEAD
 user-invocable: true
 disable-model-invocation: false
-version: 1.0.0
+version: 2.0.0
 ---
 
 # Explainer
 
-Turn a codebase into explanations a person who cannot read code can follow and still verify. Every statement points at the file that proves it. The code is read, never changed.
+沿用 [共同规范](references/operating-contract.md)。用能核实的代码和运行事实回答用户实际提出的问题。
 
-## Conditional References
+## 读取与解释
 
-Load only what the request needs:
+1. 确认问题属于项目结构、功能流程、改动影响或提交说明；只读取足以回答的入口、关键调用和数据路径。
+2. 对现有项目标记所读版本和工作区差异；问题只涉及概念时，不虚构一个代码基线。
+3. 从真实行为出发，用两三句话先回答，再补用户理解或决策所需的细节。需要时给文件位置、短表或简明图。
+4. 术语与类比仅在确实有助理解时使用；不要求每个模块配类比，不为普通问题生成术语表。
+5. 解释“当前怎样”和“应当怎样”的区别，发现证据不符时明确说明；不把代码现状等同于正确需求。
 
-- Read [references/reading-method.md](references/reading-method.md) before any mode: how to find entry points, trace a flow, measure impact, read a diff, and cite evidence.
-- Read [references/plain-language.md](references/plain-language.md) before writing output: wording, analogies, glossary, sensitive areas, and Mermaid rules.
-- Read [references/incremental-updates.md](references/incremental-updates.md) when `docs/explainer/` already exists or when writing into it.
+重要技术结论指向实际文件或证据；未找到的调用链明确标为未核实。引用位置在输出时核对，不猜行号。不复制密钥、令牌、连接串或个人记录。
 
-Copy the matching skeleton for each page: [templates/index.md](templates/index.md), [templates/project-map.md](templates/project-map.md), [templates/flow.md](templates/flow.md), [templates/impact.md](templates/impact.md), [templates/change.md](templates/change.md), [templates/glossary.md](templates/glossary.md), [templates/sensitive-areas.md](templates/sensitive-areas.md).
+## 输出边界
 
-## Boundary
+默认只在对话中解释，不改代码、配置、测试或项目文档。只有明确要求保存、交接或已授权的文档交付才写入；沿用项目位置与格式，注明基线，并检查路径和说明一致。
 
-- **Read-only on the project.** The only place this skill writes is `docs/explainer/` in the target project. Never edit code, configuration, tests, other docs, or git history. Commit or push only when the user asks. If the user wants the project left untouched, write the same structure to a folder they name and record that location in the report.
-- **Evidence or silence.** Every conclusion cites `path` or `path:line`. If a link in the chain was not found, write `未找到` or `未核实` and say what was searched. Do not fill gaps with what such projects usually do.
-- **No secret values.** Name the file and the variable; never copy a key, token, password, connection string, or personal record into output, even when the value is meant to be public.
-- **Explain, do not judge.** No defect verdicts, severity ratings, or fixes. A suspected bug goes in a `需要确认的疑点` list with its evidence and a pointer to `$auditor` (risk review) or `$bugfixer` (a concrete symptom).
-- **Derived, not authoritative.** `docs/explainer/` describes the code at a recorded commit. When it disagrees with the code or with the project's authoritative docs, the code wins and the page is stale.
+用户只问“这次改了什么”时，回答变化、原因、影响和已做验证即可。用户不理解某处时，在执行中提供足够说明；不把完整讲解或确认当作每次修改的前置条件。
 
-## Workflow
-
-### 1. Pick the mode and the reader's question
-
-| Mode | User asks something like | Output |
-|---|---|---|
-| Project tour | 这个项目由哪几块组成 / 给我讲讲这个项目 | `project-map.md`, `glossary.md`, `sensitive-areas.md`, `README.md` |
-| Feature trace | 点了“保存”之后发生了什么 / 登录是怎么走的 | `flows/<feature>.md` |
-| Change impact | 我想改 X，会牵连哪里，风险多大 | `impact/<date>-<topic>.md` |
-| Change explanation | AI 刚才这次提交改了什么 / 读懂这个 PR | `changes/<date>-<short-sha>.md` |
-
-Bare `/explainer` with no task: list the four modes in one line each, then stop. A request may combine modes (e.g. a tour, then a trace): run them in the order asked, sharing one baseline and one glossary. If the request is ambiguous between modes, pick the one that answers the literal question and mention the others in one line.
-
-### 2. Record the baseline
-
-Resolve the project root, current commit (`git rev-parse --short HEAD`), and whether the worktree has uncommitted changes. Read `docs/explainer/README.md` if it exists; follow the incremental-update reference instead of regenerating pages.
-
-### 3. Read the code
-
-Follow the reading method for the chosen mode. Read real files; directory names and README claims are leads until the code confirms them. Keep a working evidence list of `claim → path:line` while reading.
-
-### 4. Write for the reader
-
-Default to Chinese unless the user writes in another language. Lead with the answer in two or three sentences, then the diagram, then the step-by-step with paths. Use an everyday analogy for each major part. Any unavoidable term gets a one-line plain explanation on first use and an entry in `glossary.md`. Mark every step that touches a sensitive area.
-
-### 5. Save and verify
-
-Write the pages under `docs/explainer/` from the templates, update `README.md` (index and baseline), and merge new terms into `glossary.md` and new sensitive spots into `sensitive-areas.md`. Then verify:
-
-- every cited path exists (extract them with a script and test each one);
-- every `path:line` in a step-by-step table is re-opened and matches the sentence it supports; take line numbers from `grep -n` or `sed -n` output at the time of writing, never from memory;
-- no secret value appears in the output;
-- each Mermaid block has matching brackets and quoted labels where needed;
-- the baseline commit is recorded on every page written.
-
-Fix what fails before reporting.
-
-### 6. Report
-
-In the conversation, give the short answer, the pages written or updated, the baseline commit, open `未核实` items, and any `需要确认的疑点` with the skill they should go to. Keep it brief; the detail lives in the pages.
-
-## Handoffs
-
-- **Before change work.** When the user is about to have `$tasker` or `$bugfixer` change an area they do not understand, run a feature trace or change impact first so they can confirm the target.
-- **After change work.** When a feature is finished, a fix is verified, or `$auditor` closes an audit, offer to refresh the project map and add a change explanation for the commits since the recorded baseline.
-- **Out of scope.** A reported symptom goes to `$bugfixer`; a request for risk findings goes to `$auditor`; a decision about what to build goes to `$planner`; a lesson to keep goes to `$evolver`.
-
----
-
-Part of Tealun Dev PDCA by Tealun · https://github.com/tealun/tealun-dev-pdca · MIT
+问题包含已授权实现或修复时，解释后继续对应工作。只有解释或审查请求时，发现疑点就说明证据和不确定性，不擅自改动。

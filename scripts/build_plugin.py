@@ -43,7 +43,6 @@ NAME = "tealun-dev-pdca"
 EXTRA_FILES = ["README.md", "LICENSE"]
 DROP_DIRS = {"agents"}  # Codex UI metadata
 VERSION_PATTERN = re.compile(r"\d+\.\d+\.\d+")
-REFERENCE_PATTERN = re.compile(r"[(`]((?:references|scripts|templates)/[\w./-]+?)[)`]")
 
 # Claude plugin directory rules (docs/claude-directory-rules.md). The directory reads the
 # plugin folder, which here is the repository root, so these run over tracked files.
@@ -120,9 +119,21 @@ def check(repo: Path = REPO, tag: str | None = None, since: str | None = None) -
         m = re.search(r"^name:\s*['\"]?([\w-]+)", text, re.M)
         if not m or m.group(1) != skill:
             errors.append(f"{skill}/SKILL.md: frontmatter name does not match folder")
-        for ref in sorted(set(REFERENCE_PATTERN.findall(text))):
-            if not (repo / skill / ref).is_file():
-                errors.append(f"{skill}/SKILL.md references missing file {ref}")
+        root = repo / skill
+        files = {}
+        for source in sorted(root.rglob("*")):
+            inner = source.relative_to(root)
+            if not source.is_file() or inner.parts[0] in DROP_DIRS or any(excluded(p) for p in inner.parts):
+                continue
+            rel = inner.as_posix()
+            if source.is_symlink() or not source.resolve().is_relative_to(root.resolve()):
+                errors.append(f"{skill}/{rel} escapes skill directory or is a symlink")
+                continue
+            files[rel] = read_normalized(source)
+        for name in _suite.COMMON_REFERENCES:
+            if f"references/{name}" not in files:
+                errors.append(f"{skill}/SKILL.md references missing file references/{name}")
+        errors += [f"{skill}/{error}" for error in _suite.reference_errors(files)]
 
     icon = manifest.get("icon")
     if icon and not (repo / icon).is_file():

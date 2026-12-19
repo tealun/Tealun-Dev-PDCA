@@ -1,7 +1,4 @@
 interface:
   display_name: "Evolver"
-  short_description: "Persist verified lessons as tested guards and ledger records."
-  default_prompt: "Use $evolver to review the full relevant work cycle, test the smallest durable guard, persist the lesson in the project evolution ledger, and report both absolute paths."
-
-policy:
-  allow_implicit_invocation: true
+  short_description: "Preserve worthwhile lessons as proportionate durable guards"
+  default_prompt: "Use $evolver to assess this verified lesson and preserve only a worthwhile authorized guard."

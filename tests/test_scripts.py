@@ -11,6 +11,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -214,6 +215,90 @@ class BuildSuiteTest(unittest.TestCase):
                 build_suite.validate_package([("SKILL.md", build_suite.SUITE_SRC / "SKILL.md"), ("notes.md", src)])
         self.assertIn("CR line endings", str(caught.exception))
 
+    def test_shared_rules_and_routes_are_shipped(self):
+        entries = build_suite.package_files()
+        files = {rel: build_suite.content(rel, src) for rel, src in entries}
+        with zipfile.ZipFile(io.BytesIO(build_suite.make_zip(entries, ""))) as archive:
+            for name in build_suite.COMMON_REFERENCES:
+                canonical = (build_suite.SUITE_SRC / "references" / name).read_bytes()
+                self.assertEqual(archive.read(f"references/{name}"), canonical)
+                for skill in build_suite.SKILLS:
+                    self.assertIn(f"{skill}/{name}", archive.namelist())
+                    entry = archive.read(f"{skill}/{skill}.md")
+                    if name == "operating-contract.md":
+                        self.assertIn(name.encode(), entry)
+                    else:
+                        self.assertIn(name.encode(), entry + archive.read(f"{skill}/operating-contract.md"))
+            for skill in build_suite.SKILLS:
+                self.assertIn(f"{skill}/{skill}.md".encode(), files["SKILL.md"])
+                self.assertNotIn(f"../../{skill}/SKILL.md".encode(), files["SKILL.md"])
+
+    def test_divergent_shared_rule_is_rejected(self):
+        source = REPO / "tasker" / "references" / "operating-contract.md"
+        original = Path.read_bytes
+
+        def divergent(path):
+            data = original(path)
+            return data + b"\npolicy drift\n" if path == source else data
+
+        with patch.object(Path, "read_bytes", divergent):
+            with self.assertRaises(SystemExit) as caught:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    build_suite.validate()
+        self.assertIn("tasker/references/operating-contract.md differs from canonical", str(caught.exception))
+
+    def test_omitted_shared_rule_fails_even_if_source_exists(self):
+        for missing in ("references/operating-contract.md", "tasker/risk-surfaces.md"):
+            with self.subTest(missing=missing):
+                entries = [(rel, src) for rel, src in build_suite.package_files() if rel != missing]
+                with self.assertRaises(SystemExit) as caught:
+                    build_suite.validate_package(entries)
+                self.assertIn(f"package missing shared rule {missing}", str(caught.exception))
+
+    def test_relative_reference_validation(self):
+        files = {
+            "SKILL.md": b"[rules](references/rules.md#scope)\n[web](https://example.com/x)\n[anchor](#local)",
+            "references/rules.md": b"[entry](../SKILL.md)\n[peer]: <./peer.md> 'title'\n[read][peer]",
+            "references/peer.md": b"body",
+        }
+        self.assertEqual(build_suite.reference_errors(files), [])
+        for ref in ("../../outside.md", "%2e%2e/%2e%2e/outside.md", "/outside.md", "missing.md"):
+            with self.subTest(ref=ref):
+                broken = dict(files)
+                broken["references/peer.md"] = f"[read]({ref})".encode()
+                errors = build_suite.reference_errors(broken)
+                expected = "missing file" if ref == "missing.md" else "escapes package"
+                self.assertTrue(any(expected in error for error in errors), errors)
+
+    def test_package_validation_rejects_escape_in_final_content(self):
+        entries = build_suite.package_files()
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "SKILL.md"
+            source.write_bytes((build_suite.SUITE_SRC / "SKILL.md").read_bytes()
+                               + b"\n[secret](../LICENSE)\n")
+            entries = [(rel, source if rel == "SKILL.md" else src) for rel, src in entries]
+            with self.assertRaises(SystemExit) as caught:
+                build_suite.validate_package(entries)
+        self.assertIn("SKILL.md reference escapes package: ../LICENSE", str(caught.exception))
+
+    def test_reference_definitions_cannot_escape(self):
+        files = {"SKILL.md": b"[rules][common]\n[common]: <../rules.md> 'Rules'"}
+        self.assertIn("escapes package", build_suite.reference_errors(files)[0])
+
+    def test_flatten_resolves_links_from_source_location(self):
+        build_suite.package_files()
+        # Use an existing reference path, substitute only read_normalized: no
+        # source mutation or dependence on the canonical rule's precise prose.
+        source = REPO / "tasker" / "references" / "operating-contract.md"
+        original = build_suite.read_normalized
+        build_suite.read_normalized = lambda src: (b"[entry](../SKILL.md) [risk](risk-surfaces.md#data)"
+                                                   if src == source else original(src))
+        try:
+            data = build_suite.content("tasker/operating-contract.md", source)
+        finally:
+            build_suite.read_normalized = original
+        self.assertEqual(data, b"[entry](tasker.md) [risk](risk-surfaces.md#data)")
+
 
 def plugin_fixture(tmp: Path) -> Path:
     """A copy of the plugin-relevant parts of the repository."""
@@ -261,17 +346,42 @@ class BuildPluginTest(unittest.TestCase):
         self.assertTrue(any("skills differ" in e for e in build_plugin.check(self.root)))
 
     def test_missing_reference_file(self):
-        (self.root / "tasker" / "references" / "verification.md").unlink()
+        (self.root / "tasker" / "references" / "operating-contract.md").unlink()
         errors = build_plugin.check(self.root)
-        self.assertTrue(any("references missing file references/verification.md" in e for e in errors), errors)
+        self.assertTrue(any("references missing file references/operating-contract.md" in e for e in errors), errors)
 
     def test_deleted_tracked_reference_reports_instead_of_crashing(self):
         git(self.root, "init", "-q")
         git(self.root, "add", "-A")
         git(self.root, "commit", "-qm", "base")
-        (self.root / "tasker" / "references" / "verification.md").unlink()
+        (self.root / "tasker" / "references" / "operating-contract.md").unlink()
         errors = build_plugin.check(self.root)
-        self.assertTrue(any("references missing file references/verification.md" in e for e in errors), errors)
+        self.assertTrue(any("references missing file references/operating-contract.md" in e for e in errors), errors)
+
+    def test_references_cannot_leave_individual_skill(self):
+        entry = self.root / "tasker" / "SKILL.md"
+        original = entry.read_text(encoding="utf-8")
+        for ref in ("../planner/SKILL.md", "%2e%2e/planner/SKILL.md", "../../README.md"):
+            with self.subTest(ref=ref):
+                entry.write_text(original + f"\n[other]({ref})\n", encoding="utf-8")
+                errors = build_plugin.check(self.root)
+                self.assertTrue(any("tasker/SKILL.md reference escapes package" in e for e in errors), errors)
+
+    def test_recursive_reference_missing_from_package_is_rejected(self):
+        rule = self.root / "tasker" / "references" / "operating-contract.md"
+        with rule.open("a", encoding="utf-8") as stream:
+            stream.write("\n[read](missing-rule.md)\n")
+        errors = build_plugin.check(self.root)
+        self.assertTrue(any("references/operating-contract.md references missing file missing-rule.md" in e
+                            for e in errors), errors)
+
+    def test_excluded_runtime_reference_is_rejected(self):
+        entry = self.root / "tasker" / "SKILL.md"
+        with entry.open("a", encoding="utf-8") as stream:
+            stream.write("\n[read](INTRO.md)\n")
+        (self.root / "tasker" / "INTRO.md").write_text("exists on host, omitted from archive")
+        errors = build_plugin.check(self.root)
+        self.assertTrue(any("references missing file INTRO.md" in e for e in errors), errors)
 
     def test_tag_must_match_version(self):
         version = self.manifest()["version"]
@@ -350,6 +460,11 @@ class BuildPluginTest(unittest.TestCase):
             names = zf.namelist()
             packaged = json.loads(zf.read(".claude-plugin/plugin.json"))
         self.assertEqual(sum(n.endswith("/SKILL.md") for n in names), 6)
+        with zipfile.ZipFile(io.BytesIO(first)) as archive:
+            for skill in build_suite.SKILLS:
+                for name in build_suite.COMMON_REFERENCES:
+                    rel = f"skills/{skill}/references/{name}"
+                    self.assertEqual(archive.read(rel), (self.root / skill / "references" / name).read_bytes())
         self.assertTrue(all(s.startswith("./skills/") for s in packaged["skills"]))
         for forbidden in ("CLAUDE.md", "AGENTS.md", "docs/", "tests/", "/agents/", ".github/", "RELEASE_", "INTRO.md"):
             self.assertFalse(any(forbidden in n for n in names), forbidden)
