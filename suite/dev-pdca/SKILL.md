@@ -35,8 +35,8 @@ One entry for the Tealun Dev PDCA suite. It runs software work as a PDCA loop an
 
 ## Loading a sub-skill
 
-1. Resolve the file: `./<name>/<name>.md` (suite package layout, e.g. `./tasker/tasker.md`) first, then `../<name>/SKILL.md` (repository or plugin layout, where the skills are siblings).
-2. Read the whole file and follow it as written. Files it mentions are relative to that sub-skill's own folder. In the suite package its supporting files sit directly beside its entry file; if a path such as `references/x.md` does not resolve, look for `x.md` in the same folder.
+1. Resolve the file: in the repository or plugin layout the sub-skills are siblings of this suite, at `../../planner/SKILL.md`, `../../tasker/SKILL.md`, `../../bugfixer/SKILL.md`, `../../auditor/SKILL.md`, `../../evolver/SKILL.md` and `../../explainer/SKILL.md`. In the suite package each one sits in a folder of its own name beside this file, e.g. `./tasker/tasker.md`.
+2. Read the whole file and follow it as written. Files it mentions are relative to that sub-skill's own folder. In the suite package its supporting files sit directly beside its entry file; if a path pointing into a references subfolder does not resolve, look for a file of that name in the same folder.
 3. Inside a sub-skill, `$planner`, `$tasker`, `$bugfixer`, `$auditor`, `$evolver` and `$explainer` mean: load that sub-skill the same way.
 4. Never act from memory of a sub-skill or from its "spirit". If the file cannot be read, say which one is missing, then continue with the minimum it would require: state the done-definition, gather evidence, verify, report gaps.
 
